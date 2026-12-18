@@ -3,10 +3,11 @@
 // @namespace    almanac.shared.chat
 // @updateURL   https://raw.githubusercontent.com/Dannebox/Shared-chat/main/Chat.user.js
 // @downloadURL https://raw.githubusercontent.com/Dannebox/Shared-chat/main/Chat.user.js
-// @version      0.1.76
+// @version      0.1.77
 // @description  Secure shared chat for approved Torn factions using CSP-safe HTTP polling; does not scrape Torn pages.
 // @match        https://www.torn.com/*
 // @match        https://torn.com/*
+// @match        https://shiroshura.com/torn*
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
@@ -35,7 +36,7 @@
     const POLL_CLOSED_MS = 10000;
     const MOBILE_MEDIA = '(max-width: 700px)';
     const UPDATE_URL = 'https://raw.githubusercontent.com/Dannebox/Shared-chat/main/Chat.user.js';
-    const SCRIPT_VERSION = '0.1.76';
+    const SCRIPT_VERSION = '0.1.77';
     const UPDATE_CHECK_KEY = 'alliance_chat_update_check_v2';
     const UPDATE_AVAILABLE_KEY = 'alliance_chat_update_available_v1';
     const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
@@ -64,6 +65,15 @@
     const MESSAGE_ENVELOPE_PREFIX = 'FLUXMSG1:';
     const REPLY_JUMP_MAX_PAGES = 25;
     const TAB_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+    function isPortalPage() {
+        const pageLocation = globalThis.window?.location;
+        return pageLocation?.origin === 'https://shiroshura.com' &&
+            /^\/torn(?:\/|$)/.test(pageLocation.pathname);
+    }
+
+    // The metadata wildcard also covers queries. Limit execution to this path tree.
+    if (globalThis.window?.location?.origin === 'https://shiroshura.com' && !isPortalPage()) return;
 
     const THEME_ASSETS = {
         almanac: {
@@ -1424,6 +1434,16 @@
                 }
             }
         `;
+        if (isPortalPage() && typeof CSSStyleSheet === 'function' && 'adoptedStyleSheets' in document) {
+            // The portal's CSP permits CSSOM styling instead of inline style tags.
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(style.textContent);
+            document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+            const marker = document.createElement('meta');
+            marker.id = style.id;
+            document.head.appendChild(marker);
+            return;
+        }
         document.head.appendChild(style);
     }
 
@@ -3464,7 +3484,7 @@
         )].find(isElementVisible);
 
         let launcher = document.getElementById(LAUNCHER_ID);
-        const nativeFallback = !factionButton && isPdaWebChatSuppressed();
+        const nativeFallback = !factionButton && (isPdaWebChatSuppressed() || isPortalPage());
 
         if (!factionButton && !nativeFallback) {
             // Overflow may hide the faction anchor while its bar remains open.
